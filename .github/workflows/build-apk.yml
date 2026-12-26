@@ -1,0 +1,78 @@
+
+name: MotoRide 3D APK Builder
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          sdkmanager "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
+
+      - name: Extract project ZIP
+        run: |
+          ZIP=$(find . -maxdepth 1 -iname '*.zip' | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "Project ZIP tidak ditemukan!"
+            exit 1
+          fi
+          mkdir -p project
+          unzip -q "$ZIP" -d project
+          PROJECT=$(find project -name project.godot -printf '%h\n' | head -n 1)
+          if [ -z "$PROJECT" ]; then
+            echo "project.godot tidak ditemukan!"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT" >> $GITHUB_ENV
+
+      - name: Download Godot 4.3
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q Godot_v4.3-stable_linux.x86_64.zip -d godot
+          chmod +x godot/Godot_v4.3-stable_linux.x86_64
+          echo "$GITHUB_WORKSPACE/godot" >> $GITHUB_PATH
+
+      - name: Install Godot templates
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O templates.tpz
+          unzip -q templates.tpz -d templates
+          cp templates/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+
+      - name: Import project
+        run: |
+          godot --headless --editor --path "$PROJECT_DIR" --quit
+
+      - name: Build APK
+        run: |
+          mkdir -p output
+          godot --headless --path "$PROJECT_DIR" \
+            --export-debug "Android" \
+            "$GITHUB_WORKSPACE/output/MotoRide3D.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotoRide3D-APK
+          path: output/MotoRide3D.apk
